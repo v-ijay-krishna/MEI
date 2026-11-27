@@ -9,7 +9,7 @@ A dark-mode web app that turns chords into drums, turns a project into MIDI stem
 | Extract chords from audio | **From audio** · `app/chords_audio.py` |
 | Humanise the MIDI | **Studio → Humanise** · `app/humanize.py` |
 
-It also has a piano chord picker, typed chords, tap tempo, a clickable drum grid, a piano roll, a mixer (mute/solo/volume), transpose, 3-band EQ, reverb, and export to MIDI, stems (.zip) and WAV.
+It also has live MIDI keyboard input (play chords on a USB keyboard and they're named live, in Chrome/Edge), a piano chord picker, typed chords, tap tempo, a clickable drum grid, a piano roll, a mixer (mute/solo/volume), transpose, 3-band EQ, reverb, and export to MIDI, stems (.zip) and WAV.
 
 ## Run it
 

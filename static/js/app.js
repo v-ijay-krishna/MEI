@@ -193,13 +193,56 @@ async function namePianoChord() {
   const r = await api('/api/chords/name', { pitches: ps });
   if (id === nameReq) $('#pianoChordName').textContent = r.name;
 }
-$('#btnClearPiano').onclick = () => { S.pianoKeys.clear(); $$('#piano [data-p]').forEach(k => k.classList.remove('on')); namePianoChord(); };
-$('#btnAddPianoChord').onclick = async () => {
+$('#btnClearPiano').onclick = () => { S.pianoKeys.clear(); if (typeof midiHeld !== 'undefined') midiHeld.clear(); $$('#piano [data-p]').forEach(k => k.classList.remove('on')); namePianoChord(); };
+async function addPianoChord(fromMidi) {
   if (S.pianoKeys.size < 2) return toast('Click at least 2 piano keys to make a chord (3 is typical).');
-  const r = await api('/api/chords/name', { pitches: [...S.pianoKeys] });
+  const ps = [...S.pianoKeys].sort((a, b) => a - b);
+  const r = await api('/api/chords/name', { pitches: ps });
   S.progression.push({ name: r.name, beats: +$('#pianoBars').value * (S.bpb / 4) });
-  Engine.preview([...S.pianoKeys].sort((a, b) => a - b));
+  if (!fromMidi) Engine.preview(ps);
   $('#btnClearPiano').click(); syncProgression();
+  if (fromMidi) toast(`Added ${r.name}`, true);
+}
+$('#btnAddPianoChord').onclick = () => addPianoChord(false);
+
+// ---------------- live MIDI keyboard (Web MIDI API, Chrome/Edge) ----------------
+// Hold notes -> they light up on the on-screen piano and the chord is named live.
+// The last chord stays selected after you let go, so "+ Add chord" (or auto-add) can grab it.
+const midiHeld = new Set();
+const foldToPiano = p => { while (p < 48) p += 12; while (p > 72) p -= 12; return p; };
+function renderPianoKeys() {
+  const shown = new Set([...S.pianoKeys].map(foldToPiano));
+  $$('#piano [data-p]').forEach(k => k.classList.toggle('on', shown.has(+k.dataset.p)));
+}
+function midiStatus(text, on) { const s = $('#midiStatus'); s.textContent = text; s.classList.toggle('on', !!on); }
+function onMidiMessage(e) {
+  const [st, note, vel] = e.data, cmd = st & 0xf0;
+  if (cmd === 0x90 && vel > 0) {                       // note on
+    if (!midiHeld.size) S.pianoKeys.clear();             // a new chord starts when you press after letting go
+    midiHeld.add(note); S.pianoKeys.add(note);
+    Engine.preview([note], 0.6);
+    renderPianoKeys(); namePianoChord();
+    const ms = $('#midiStatus'); ms.classList.add('hit'); setTimeout(() => ms.classList.remove('hit'), 120);
+  } else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) { // note off
+    midiHeld.delete(note);
+    if (!midiHeld.size && S.pianoKeys.size >= 2 && $('#midiAutoAdd').checked) addPianoChord(true);
+  }
+}
+function wireMidiInputs(access) {
+  const names = [];
+  access.inputs.forEach(inp => { inp.onmidimessage = onMidiMessage; names.push(inp.name); });
+  if (names.length) midiStatus('🟢 Connected: ' + names.join(', ') + '. Play a chord!', true);
+  else midiStatus('No MIDI keyboard found. Plug one in (USB) and it will connect automatically.', false);
+}
+$('#btnMidi').onclick = async () => {
+  Engine.ensure();
+  if (!navigator.requestMIDIAccess) return midiStatus('This browser has no MIDI support. Please use Chrome or Edge.', false);
+  try {
+    const access = await navigator.requestMIDIAccess();
+    wireMidiInputs(access);
+    access.onstatechange = () => wireMidiInputs(access);
+    $('#btnMidi').textContent = '🎛 MIDI on';
+  } catch (err) { midiStatus('MIDI access was blocked. Allow MIDI for this site in the browser and try again.', false); }
 };
 async function renderDiatonic() {
   const key = $('#pianoKey').value, mode = $('#pianoMode').value;

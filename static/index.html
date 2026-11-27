@@ -97,7 +97,7 @@
       </div>
       <div class="piano-wrap">
         <div class="piano-head">
-          <div>Or build your own chord: click piano keys → <span class="chord-name" id="pianoChordName">-</span></div>
+          <div>Or build your own chord: click piano keys (or play your MIDI keyboard) → <span class="chord-name" id="pianoChordName">-</span></div>
           <div class="row">
             <select id="pianoBars" data-tip="How long this chord lasts">
               <option value="4">1 bar</option><option value="8">2 bars</option><option value="2">half bar</option>
@@ -105,6 +105,11 @@
             <button class="primary small" id="btnAddPianoChord">+ Add chord</button>
             <button class="ghost small" id="btnClearPiano">Clear keys</button>
           </div>
+        </div>
+        <div class="midi-bar" id="midiBar">
+          <button class="ghost small" id="btnMidi" data-tip="Plug in a USB MIDI keyboard, click here, and play. Works in Chrome and Edge.">🎛 Connect MIDI keyboard</button>
+          <span class="midi-status" id="midiStatus">Not connected. Play chords live on a MIDI keyboard and I'll name them.</span>
+          <label class="toggle" data-tip="When on, each chord you play is added to the progression as soon as you lift your hands"><input type="checkbox" id="midiAutoAdd"> Auto-add each chord I play</label>
         </div>
         <div class="piano" id="piano"></div>
       </div>

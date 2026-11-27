@@ -80,6 +80,10 @@ input[type=range] { accent-color: var(--accent); }
 .piano-wrap { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-top: 6px; }
 .piano-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
 .chord-name { font-size: 18px; font-weight: 700; color: var(--accent2); }
+.midi-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; padding: 8px 10px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; }
+.midi-status { color: var(--muted); font-size: 13px; flex: 1; min-width: 200px; transition: color .1s; }
+.midi-status.on { color: var(--good); }
+.midi-status.hit { color: #fff; }
 .piano { position: relative; height: 150px; display: flex; user-select: none; }
 .wkey { flex: 1; background: linear-gradient(#f4f5f8, #d9dce4); border: 1px solid #222; border-radius: 0 0 6px 6px; position: relative; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; color: #555; font-size: 11px; }
 .wkey.on { background: linear-gradient(#b8a6ff, var(--accent)); color: #fff; }
