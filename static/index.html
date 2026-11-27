@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MEI: AI music prototype</title>
-<link rel="stylesheet" href="/static/style.css">
+<title>MEI - chords to drums, stems and more</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%237c5cff%22/%3E%3Cpath d=%22M16 6l10 10-10 10L6 16z%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="static/style.css">
 </head>
 <body>
 <header class="topbar">
@@ -194,7 +195,7 @@
       <input type="file" id="fileAudio" accept="audio/*,.wav,.mp3,.flac,.ogg" hidden>
       <div class="drop-icon">⬆</div>
       <div><b>Drop a song or sample here</b> or click to choose</div>
-      <div class="muted">WAV, FLAC and OGG always work (MP3 needs ffmpeg on the computer). The first 4 minutes are analysed.</div>
+      <div class="muted">WAV, FLAC and OGG always work (MP3 needs ffmpeg on the computer). <span id="audioLimit">The first 4 minutes are analysed.</span></div>
     </div>
     <div class="samples">Try a test clip (made from known chords, so you can check the answer):
       <button class="chip" data-sample-audio="audio_pop_C_major.wav" data-truth="C G Am F">Pop in C</button>
@@ -330,7 +331,7 @@
 <div class="toast hidden" id="toast"></div>
 <div class="loading hidden" id="loading"><div class="spinner"></div><div id="loadingText">Working…</div></div>
 
-<script src="/static/js/audio.js"></script>
-<script src="/static/js/app.js"></script>
+<script src="static/js/audio.js"></script>
+<script src="static/js/app.js"></script>
 </body>
 </html>

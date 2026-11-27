@@ -37,7 +37,7 @@ async function upload(path, file) {
   if (!r.ok) { let d = 'Upload failed'; try { d = (await r.json()).detail || d; } catch (e) {} throw new Error(d); }
   return r.json();
 }
-async function sampleFile(name) { const r = await fetch('/samples/' + name); const b = await r.blob(); return new File([b], name); }
+async function sampleFile(name) { const r = await fetch('samples/' + name); const b = await r.blob(); return new File([b], name); }
 async function download(path, body, filename) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('Export failed');
@@ -670,6 +670,7 @@ $('#btnExportWav').onclick = async () => {
 // ---------------- init ----------------
 (async function init() {
   try { S.meta = await api('/api/meta'); } catch (e) { toast('Could not reach the server. Is it running?'); return; }
+  if (S.meta.max_audio_seconds < 240) $('#audioLimit').textContent = `The first ${Math.round(S.meta.max_audio_seconds)} seconds are analysed.`;
   renderKits(); buildPiano(); renderDiatonic(); renderProgression(); renderStudio();
   if (!localStorage.getItem('mei_seen_guide')) { $('#guide').classList.remove('hidden'); try { localStorage.setItem('mei_seen_guide', '1'); } catch (e) {} }
 })();
