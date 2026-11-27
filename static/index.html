@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEI: AI music prototype</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">◆</div>
+    <div>
+      <div class="brand-name">MEI</div>
+      <div class="brand-sub">Chords → drums · project → stems · audio → chords · humanise</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="ghost" id="btnGuide">❓ How it works</button>
+  </div>
+</header>
+
+<main>
+  <!-- STEP 1: choose a starting point -->
+  <section class="start">
+    <h2 class="step-title"><span class="step-num">1</span> Where do you want to start?</h2>
+    <div class="start-cards">
+      <button class="start-card active" data-panel="chords">
+        <div class="sc-icon">🎹</div>
+        <div class="sc-title">Start from chords</div>
+        <div class="sc-desc">Upload a chord MIDI, pick chords on a piano, or type them. Then describe the drums you want.</div>
+      </button>
+      <button class="start-card" data-panel="project">
+        <div class="sc-icon">📁</div>
+        <div class="sc-title">Existing project</div>
+        <div class="sc-desc">Load a project file (.json or .mid) and generate the missing parts as separate MIDI stems.</div>
+      </button>
+      <button class="start-card" data-panel="audio">
+        <div class="sc-icon">🎧</div>
+        <div class="sc-title">From audio</div>
+        <div class="sc-desc">Upload a song or sample. I'll find its chords and key, then you can build new parts on top.</div>
+      </button>
+    </div>
+  </section>
+
+  <!-- PANEL: chords -> drums -->
+  <section class="panel" id="panel-chords">
+    <h2 class="step-title"><span class="step-num">2</span> Your chords</h2>
+
+    <div class="row gap">
+      <div class="field">
+        <label data-tip="Beats per minute: how fast the song is. 70 = slow ballad, 120 = pop, 170 = drum & bass.">Tempo (BPM) ⓘ</label>
+        <div class="row">
+          <input type="number" id="bpm" value="100" min="40" max="220" class="num">
+          <button class="ghost small" id="btnTap" data-tip="Tap this button along with the beat in your head. I'll measure the tempo.">👆 Tap tempo</button>
+        </div>
+      </div>
+      <div class="field">
+        <label data-tip="How many beats in one bar. Most music is 4 (count 1-2-3-4). Waltzes are 3.">Beats per bar ⓘ</label>
+        <select id="bpb"><option value="4">4 (most songs)</option><option value="3">3 (waltz)</option></select>
+      </div>
+    </div>
+
+    <div class="seg" id="chordModeSeg">
+      <button class="seg-btn active" data-mode="upload">📄 Upload chord MIDI</button>
+      <button class="seg-btn" data-mode="piano">🎹 Pick on a piano</button>
+      <button class="seg-btn" data-mode="type">⌨️ Type chords</button>
+    </div>
+
+    <div class="mode-box" id="mode-upload">
+      <div class="drop" id="dropMidi">
+        <input type="file" id="fileMidi" accept=".mid,.midi" hidden>
+        <div class="drop-icon">⬆</div>
+        <div><b>Drop a chord MIDI file here</b> or click to choose</div>
+        <div class="muted">I'll read the notes, work out each chord, and use the file's tempo.</div>
+      </div>
+      <div class="samples">Try a sample:
+        <button class="chip" data-sample-midi="chords_pop.mid">Pop · C G Am F</button>
+        <button class="chip" data-sample-midi="chords_lofi.mid">Lo-fi 7th chords</button>
+        <button class="chip" data-sample-midi="chords_minor.mid">A minor</button>
+      </div>
+    </div>
+
+    <div class="mode-box hidden" id="mode-piano">
+      <div class="row gap wrap">
+        <div class="field">
+          <label data-tip="The key is the 'home' of the song. The buttons on the right are chords that fit in this key, so they will sound good together.">Key ⓘ</label>
+          <div class="row">
+            <select id="pianoKey"></select>
+            <select id="pianoMode"><option value="major">major (happy)</option><option value="minor">minor (sad / moody)</option></select>
+          </div>
+        </div>
+        <div class="field grow">
+          <label>Chords that fit this key (click to add)</label>
+          <div id="diatonicBtns" class="row wrap"></div>
+        </div>
+      </div>
+      <div class="piano-wrap">
+        <div class="piano-head">
+          <div>Or build your own chord: click piano keys → <span class="chord-name" id="pianoChordName">-</span></div>
+          <div class="row">
+            <select id="pianoBars" data-tip="How long this chord lasts">
+              <option value="4">1 bar</option><option value="8">2 bars</option><option value="2">half bar</option>
+            </select>
+            <button class="primary small" id="btnAddPianoChord">+ Add chord</button>
+            <button class="ghost small" id="btnClearPiano">Clear keys</button>
+          </div>
+        </div>
+        <div class="piano" id="piano"></div>
+      </div>
+    </div>
+
+    <div class="mode-box hidden" id="mode-type">
+      <div class="row gap">
+        <input type="text" id="chordText" class="grow" placeholder="e.g.  C G Am F   or   Am | F | C | G" value="C G Am F">
+        <button class="primary" id="btnParseChords">Use these chords</button>
+      </div>
+      <div class="muted small-text">One chord = one bar. Use <code>C*2</code> for two bars, <code>C:2</code> for two beats. Works with <code>m, 7, maj7, m7, sus4, dim, /bass</code>. Examples:
+        <button class="chip" data-chords="C G Am F">C G Am F</button>
+        <button class="chip" data-chords="Am F C G">Am F C G</button>
+        <button class="chip" data-chords="Dm7 G7 Cmaj7 Cmaj7">ii–V–I jazz</button>
+        <button class="chip" data-chords="Fmaj7 Em7 Dm7 Cmaj7">lo-fi</button>
+      </div>
+    </div>
+
+    <div class="progression-box">
+      <div class="row space">
+        <div><b>Progression</b> <span class="muted" id="progInfo">(no chords yet)</span></div>
+        <div class="row">
+          <button class="ghost small" id="btnPlayChords" data-tip="Listen to the chords on their own">▶ Hear chords</button>
+          <button class="ghost small" id="btnClearProg">Clear</button>
+        </div>
+      </div>
+      <div class="chips-line" id="progChips"></div>
+    </div>
+
+    <h2 class="step-title"><span class="step-num">3</span> Describe the drums</h2>
+    <div class="field">
+      <label data-tip="Describe the drums in your own words. I look for a style (lofi, rock, trap, house, jazz…), an energy word (chill, aggressive…), and a tempo like '90 bpm'.">Prompt ⓘ</label>
+      <input type="text" id="drumPrompt" placeholder="e.g. lofi hip hop, chill, laid back" value="lofi hip hop, chill, laid back">
+      <div class="row wrap" id="promptChips"></div>
+    </div>
+    <div class="field">
+      <label data-tip="Choose the drum kit sound. 'Auto' picks one that suits the style.">Choose your drum kit ⓘ</label>
+      <div class="kit-cards" id="kitCards"></div>
+    </div>
+    <div class="row gap">
+      <button class="primary big" id="btnGenDrums">🥁 Generate drums</button>
+      <button class="ghost" id="btnVariation" data-tip="Same style, different random details">🎲 Another variation</button>
+    </div>
+  </section>
+
+  <!-- PANEL: existing project -->
+  <section class="panel hidden" id="panel-project">
+    <h2 class="step-title"><span class="step-num">2</span> Load your project</h2>
+    <div class="drop" id="dropProject">
+      <input type="file" id="fileProject" accept=".json,.mid,.midi" hidden>
+      <div class="drop-icon">⬆</div>
+      <div><b>Drop a project file here</b> (.json or .mid) or click to choose</div>
+      <div class="muted">A MIDI project can have several tracks. I'll find the chords and see which parts are missing.</div>
+    </div>
+    <div class="samples">Try a sample:
+      <button class="chip" data-sample-project="project_late_night_drive.json">Late Night Drive (JSON, with sections)</button>
+      <button class="chip" data-sample-project="project_half_finished.mid">Half-finished song (MIDI: chords + melody only)</button>
+    </div>
+    <details class="help">
+      <summary>What does a project JSON look like?</summary>
+<pre>{
+  "name": "Late Night Drive",
+  "bpm": 92,
+  "key": "A minor",
+  "time_signature": "4/4",
+  "style": "lofi hip hop, laid back",
+  "sections": [
+    {"name": "verse",  "chords": "Am F C G",  "repeat": 2},
+    {"name": "chorus", "chords": "F G Em Am", "repeat": 2}
+  ]
+}</pre>
+      <div class="muted">You can also use just <code>"chords": "Am F C G"</code> instead of sections.</div>
+    </details>
+    <div id="projectSummary" class="summary hidden"></div>
+    <div id="projectGen" class="hidden"></div>
+  </section>
+
+  <!-- PANEL: audio -> chords -->
+  <section class="panel hidden" id="panel-audio">
+    <h2 class="step-title"><span class="step-num">2</span> Upload audio</h2>
+    <div class="drop" id="dropAudio">
+      <input type="file" id="fileAudio" accept="audio/*,.wav,.mp3,.flac,.ogg" hidden>
+      <div class="drop-icon">⬆</div>
+      <div><b>Drop a song or sample here</b> or click to choose</div>
+      <div class="muted">WAV, FLAC and OGG always work (MP3 needs ffmpeg on the computer). The first 4 minutes are analysed.</div>
+    </div>
+    <div class="samples">Try a test clip (made from known chords, so you can check the answer):
+      <button class="chip" data-sample-audio="audio_pop_C_major.wav" data-truth="C G Am F">Pop in C</button>
+      <button class="chip" data-sample-audio="audio_minor_ballad.wav" data-truth="Am F C G Am Dm E Am">Minor ballad</button>
+      <button class="chip" data-sample-audio="audio_jazzy_ii_V_I.wav" data-truth="Dm7 G7 Cmaj7 Cmaj7 Fmaj7 Bm7b5 E7 Am">Jazzy 7ths</button>
+    </div>
+    <div id="audioResult" class="hidden"></div>
+    <div id="audioGen" class="hidden"></div>
+  </section>
+
+  <!-- WHAT HAPPENED -->
+  <section class="explain hidden" id="explainBox">
+    <div class="explain-head">💡 What I did, and why</div>
+    <ul id="explainList"></ul>
+  </section>
+
+  <!-- STUDIO -->
+  <section class="studio" id="studio">
+    <div class="studio-head">
+      <h2 class="step-title"><span class="step-num">4</span> Studio: listen, tweak, export</h2>
+      <div class="muted" id="studioEmpty">Your generated parts will appear here.</div>
+    </div>
+
+    <div class="transport">
+      <button class="play" id="btnPlay" data-tip="Play / stop (Space bar)">▶</button>
+      <label class="toggle" data-tip="Keep repeating the whole thing"><input type="checkbox" id="loop" checked> Loop</label>
+      <div class="t-field" data-tip="Change the playback speed">BPM <input type="number" id="studioBpm" class="num" value="100" min="40" max="220"></div>
+      <div class="t-field" data-tip="Transpose: move every note up or down (in semitones). Drums are not affected. Also changes the exported MIDI.">
+        Transpose <button class="ghost small" id="trDown">−</button><span id="trVal">0</span><button class="ghost small" id="trUp">+</button>
+      </div>
+      <div class="t-field" data-tip="Master volume">🔊 <input type="range" id="masterVol" min="0" max="1" step="0.01" value="0.8"></div>
+      <div class="pos" id="posLabel">Bar 1 · Beat 1</div>
+    </div>
+
+    <div class="studio-grid">
+      <div class="tracks" id="trackList"></div>
+
+      <div class="views">
+        <div class="seg small-seg">
+          <button class="seg-btn active" data-view="roll">🎼 Piano roll</button>
+          <button class="seg-btn" data-view="grid">🥁 Drum grid</button>
+        </div>
+        <div id="view-roll" class="view">
+          <canvas id="roll"></canvas>
+          <div class="muted small-text">Each coloured bar is a note: left-right = time, up-down = pitch. Chord names run along the top. Click a track on the left to highlight it. Drums are in the <b>Drum grid</b> tab.</div>
+        </div>
+        <div id="view-grid" class="view hidden">
+          <div class="row space">
+            <div class="row">
+              <button class="ghost small" id="gridPrev">‹</button>
+              <b id="gridBarLabel">Bar 1</b>
+              <button class="ghost small" id="gridNext">›</button>
+            </div>
+            <label class="toggle" data-tip="When on, clicking a cell changes that step in every bar"><input type="checkbox" id="gridAllBars"> Edit all bars at once</label>
+          </div>
+          <div id="drumGrid" class="drum-grid"></div>
+          <div class="muted small-text">Each row is one drum, each column is a 16th of a bar. Numbers 1–4 are the beats you'd count. Click a square to add or remove a hit. Brighter = louder.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tools">
+      <div class="tool">
+        <div class="tool-title" data-tip="Humanise makes MIDI sound like a real person played it: tiny timing and loudness differences, swing and accents.">🤚 Humanise ⓘ</div>
+        <div class="slider-row" data-tip="How far notes are moved off the perfect grid, at random. Real players are usually within 5–20 ms.">
+          <span>Timing looseness</span><input type="range" id="hTiming" min="0" max="40" value="12"><span class="val" id="hTimingV">12 ms</span></div>
+        <div class="slider-row" data-tip="How much each note's loudness changes at random">
+          <span>Loudness variation</span><input type="range" id="hVel" min="0" max="30" value="10"><span class="val" id="hVelV">±10</span></div>
+        <div class="slider-row" data-tip="Swing pushes every second note late. 50% = straight, 66% = full triplet swing (jazz).">
+          <span>Swing</span><input type="range" id="hSwing" min="50" max="70" value="50"><span class="val" id="hSwingV">50%</span></div>
+        <div class="slider-row" data-tip="Where the backbeat sits. Laid back = slightly late (relaxed). Pushed = slightly early (urgent).">
+          <span>Feel</span><select id="hFeel"><option value="none">On the beat</option><option value="laid back">Laid back</option><option value="pushed">Pushed</option></select><span></span></div>
+        <div class="slider-row" data-tip="Beat 1 a bit louder, in-between notes softer, like a real player">
+          <span>Accents</span><input type="range" id="hAcc" min="0" max="100" value="50"><span class="val" id="hAccV">50%</span></div>
+        <div class="row gap">
+          <select id="hTarget"></select>
+          <button class="primary small" id="btnHumanize">Apply</button>
+          <button class="ghost small" id="btnCompare" data-tip="Switch between the original and the humanised version to hear the difference">A/B: <b id="cmpState">After</b></button>
+          <button class="ghost small" id="btnUndoH">Undo</button>
+        </div>
+      </div>
+
+      <div class="tool">
+        <div class="tool-title" data-tip="EQ (equaliser) turns certain frequency ranges up or down.">🎚 EQ &amp; space ⓘ</div>
+        <div class="slider-row" data-tip="Low: kick, bass, warmth"><span>Low (boom)</span><input type="range" id="eqLow" min="-12" max="12" value="0"><span class="val" id="eqLowV">0 dB</span></div>
+        <div class="slider-row" data-tip="Mid: body of chords and vocals"><span>Mid (body)</span><input type="range" id="eqMid" min="-12" max="12" value="0"><span class="val" id="eqMidV">0 dB</span></div>
+        <div class="slider-row" data-tip="High: hi-hats, sparkle, air"><span>High (sparkle)</span><input type="range" id="eqHigh" min="-12" max="12" value="0"><span class="val" id="eqHighV">0 dB</span></div>
+        <div class="slider-row" data-tip="Reverb makes it sound like it's played in a room or hall"><span>Reverb (room)</span><input type="range" id="rev" min="0" max="100" value="20"><span class="val" id="revV">20%</span></div>
+        <div class="muted small-text">These change what you hear and the WAV export. MIDI files only store notes, not sound.</div>
+      </div>
+
+      <div class="tool">
+        <div class="tool-title">⬇ Export</div>
+        <button class="primary block" id="btnExportMidi" data-tip="One MIDI file with every track. Open it in any DAW (FL Studio, Ableton, GarageBand…)">Download full MIDI</button>
+        <button class="ghost block" id="btnExportZip" data-tip="A .zip with one MIDI file per part (drums, bass, …), ready to drag into a DAW">Download stems (.zip)</button>
+        <button class="ghost block" id="btnExportWav" data-tip="Render what you hear (with EQ and reverb) to an audio file">Download audio (.wav)</button>
+        <div class="muted small-text">MIDI = the notes (editable in any music app). WAV = the actual sound you hear here.</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal hidden" id="guide">
+  <div class="modal-card">
+    <button class="close" id="guideClose">✕</button>
+    <h2>How MEI works</h2>
+    <ol class="guide-steps">
+      <li><b>Pick a starting point:</b> chords, an existing project, or an audio file.</li>
+      <li><b>Give it chords:</b> upload, click them on the piano, type them, or let me find them in your audio.</li>
+      <li><b>Describe what you want</b> in plain words (e.g. "lofi, chill" or "energetic rock") and pick sounds.</li>
+      <li><b>Listen in the Studio,</b> tweak the drum grid, humanise, mix, transpose.</li>
+      <li><b>Export</b> MIDI stems for your DAW, or a WAV of what you hear.</li>
+    </ol>
+    <p>After every step, the <b>💡 What I did</b> box explains each decision in plain English.</p>
+    <h3>Glossary</h3>
+    <dl class="glossary">
+      <dt>MIDI</dt><dd>Notes as data (which key, when, how hard), not sound. Any music app can play and edit it.</dd>
+      <dt>Chord</dt><dd>Several notes played together. "Am" = A minor, "G7" = G with an added 7th.</dd>
+      <dt>Key</dt><dd>The home note and scale of a song (e.g. C major). Chords from the same key sound good together.</dd>
+      <dt>BPM</dt><dd>Beats per minute: the tempo.</dd>
+      <dt>Bar</dt><dd>A group of beats, usually 4. You count "1-2-3-4" per bar.</dd>
+      <dt>Stem</dt><dd>One part of a song on its own: just the drums, just the bass, etc.</dd>
+      <dt>Humanise</dt><dd>Adding small human imperfections so MIDI doesn't sound robotic.</dd>
+      <dt>Swing</dt><dd>Playing every second note a bit late, for a bouncy groove (jazz, hip-hop).</dd>
+      <dt>Velocity</dt><dd>How hard a note is hit (1–127), which sets how loud it is.</dd>
+      <dt>Fill</dt><dd>A short drum break (often on toms) at the end of a section that leads into the next one.</dd>
+      <dt>EQ / Reverb</dt><dd>EQ shapes bass/mid/treble. Reverb adds room echo.</dd>
+    </dl>
+    <p class="muted">How it works inside: all generators are rule-based music theory (no trained model yet), and every result can be explained. Chord detection uses chroma features, chord templates and HMM smoothing.</p>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+<div class="loading hidden" id="loading"><div class="spinner"></div><div id="loadingText">Working…</div></div>
+
+<script src="/static/js/audio.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "name": "Late Night Drive",
+  "bpm": 92,
+  "key": "A minor",
+  "time_signature": "4/4",
+  "style": "lofi hip hop, laid back",
+  "sections": [
+    {
+      "name": "intro",
+      "chords": "Am Fmaj7",
+      "repeat": 1
+    },
+    {
+      "name": "verse",
+      "chords": "Am F C G",
+      "repeat": 2
+    },
+    {
+      "name": "chorus",
+      "chords": "F G Em Am",
+      "repeat": 2
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "audio_pop_C_major.wav": {
+    "chords": "C G Am F C G Am F",
+    "bpm": 100
+  },
+  "audio_minor_ballad.wav": {
+    "chords": "Am F C G Am Dm E Am",
+    "bpm": 76
+  },
+  "audio_jazzy_ii_V_I.wav": {
+    "chords": "Dm7 G7 Cmaj7 Cmaj7 Fmaj7 Bm7b5 E7 Am",
+    "bpm": 90
+  }
+}

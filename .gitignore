@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.DS_Store
+setup_log.txt
+diag.txt
+diagnose.bat
+LOOM_SCRIPT.md
+publish.bat
