@@ -1,3 +1,14 @@
+# ==========================================================================
+# stems.py  -  BRIEF PART 2: PROJECT DATA -> MIDI STEMS
+# ==========================================================================
+# WHAT TO SAY: "Given a chord timeline, key, tempo and style, each function
+# here writes one instrument part: bass, chords, pad, arpeggio, melody (and
+# drums via drums.py). Each part comes out as its own track = a 'stem', so a
+# producer can drag each one into a DAW separately."
+#
+# Every generator has the same shape:
+#    gen_x(chords, style, rng, beats_per_bar) -> (list of notes, one-sentence explanation)
+# All randomness comes from a seeded rng, so results are repeatable.
 """Project data -> MIDI stems (bass, chords, pad, arpeggio, melody, drums).
 
 'Project data' = tempo, key, time signature and a chord timeline. It can come
@@ -12,6 +23,8 @@ import random
 from .drums import generate_drums, parse_prompt
 from .theory import NOTE_NAMES, Chord, key_name, scale_pcs, voice_chord
 
+# Default General MIDI instrument for each part: (program number, label).
+# GM program numbers are standard: 0 piano, 33 electric bass, 89 warm pad...
 INSTRUMENTS = {  # role -> (GM program, label)
     "bass": (33, "Electric bass"),
     "chords": (0, "Piano"),
@@ -19,6 +32,7 @@ INSTRUMENTS = {  # role -> (GM program, label)
     "arp": (46, "Harp / pluck"),
     "melody": (80, "Lead synth"),
 }
+# The sound options shown in the UI dropdown for each part.
 INSTRUMENT_CHOICES = {
     "bass": {"Electric bass": 33, "Synth bass": 38, "Upright bass": 32, "808 sub": 39},
     "chords": {"Piano": 0, "Electric piano": 4, "Organ": 16, "Guitar": 25, "Strings": 48},
@@ -27,6 +41,7 @@ INSTRUMENT_CHOICES = {
     "melody": {"Lead synth": 80, "Flute": 73, "Violin": 40, "Trumpet": 56, "Piano": 0},
 }
 
+# How the bass plays in each style: (rhythm mode, description for the 💡 box).
 STYLE_BASS = {
     "pop": ("eighths", "steady eighth notes on the root"),
     "rock": ("eighths", "driving eighth notes on the root"),
@@ -42,6 +57,7 @@ STYLE_BASS = {
 }
 
 
+# Which chord is playing at time t (in beats)? Used by the melody.
 def _chord_at(chords: list[Chord], t: float) -> Chord:
     for c in chords:
         if c.start <= t < c.start + c.dur:
@@ -49,10 +65,14 @@ def _chord_at(chords: list[Chord], t: float) -> Chord:
     return chords[-1]
 
 
+# BASS: plays the root of each chord (or the slash bass, e.g. the E in C/E),
+# with a rhythm chosen by the style. a = chord start, d = chord length (beats).
 def gen_bass(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> tuple[list[dict], str]:
     mode, desc = STYLE_BASS.get(style, STYLE_BASS["pop"])
     notes = []
 
+    # Put the bass note in a low but clear range: MIDI 36-43 (C2-G2) for C..G,
+    # and 24 + pc for Ab..B (an octave lower, so it never goes too high).
     def root_pitch(c: Chord) -> int:
         pc = c.bass if c.bass is not None else c.root
         return 36 + pc if pc <= 7 else 24 + pc  # keep in E1..G2 range
@@ -62,6 +82,15 @@ def gen_bass(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> t
         fifth = r + 7
         nxt = chords[(i + 1) % len(chords)]
         a, d = c.start, c.dur
+        # The rhythm modes:
+        #   whole   - one long note per chord (ballad)
+        #   long    - long sub notes (trap, drum & bass)
+        #   eighths - root on every 8th note, louder on the beat (pop, rock)
+        #   offbeat - notes between the kicks, on the "and" (classic house)
+        #   synco   - syncopated root / octave (or 5th for lo-fi) pattern (hip-hop)
+        #   funk    - busy 16ths, 60% chance each, octave pops
+        #   walking - jazz walking bass, one note per beat (see below)
+        #   reggae  - leaves beat 1 empty, melodic root/5th/octave
         if mode == "whole":
             notes.append({"p": r, "s": a, "d": d * 0.95, "v": 90})
         elif mode == "long":
@@ -89,6 +118,9 @@ def gen_bass(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> t
                     notes.append({"p": p, "s": t, "d": 0.2, "v": 110 if k % 4 == 0 else 85})
                 t += 0.25
                 k += 1
+        # WALKING BASS (jazz): beat 1 = root, middle beats = random 3rd / 5th / octave,
+        # last beat = one semitone above or below the NEXT chord's root (a "chromatic
+        # approach note"), which is exactly what jazz bassists do to lead into a chord.
         elif mode == "walking":
             beats = int(round(d))
             target = root_pitch(nxt)
@@ -109,6 +141,11 @@ def gen_bass(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> t
     return notes, f"Bass follows the root of each chord, {desc}."
 
 
+# CHORDS: plays each chord using voice leading (theory.voice_chord picks the
+# inversion nearest the previous chord, range MIDI 55-76), so the "hand"
+# barely moves. Rhythm by style:
+#   sustain - held for the whole chord      pulse - one hit per beat (pop, rock)
+#   skank   - short off-beat hits (reggae)  stabs - short rhythmic stabs (house, funk)
 def gen_chords(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> tuple[list[dict], str]:
     notes, prev = [], None
     rhythm = {"house": "stabs", "funk": "stabs", "reggae": "skank", "pop": "pulse", "rock": "pulse"}.get(style, "sustain")
@@ -131,6 +168,8 @@ def gen_chords(chords: list[Chord], style: str, rng: random.Random, bpb: int) ->
     return notes, f"Chords use smooth voice leading: each chord picks the inversion closest to the last one, so the hand barely moves. Rhythm: {words}."
 
 
+# PAD: the same chords held quietly (velocity 60) a bit higher (MIDI 60-84),
+# as a soft background layer.
 def gen_pad(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> tuple[list[dict], str]:
     notes, prev = [], None
     for c in chords:
@@ -141,6 +180,9 @@ def gen_pad(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> tu
     return notes, "Pad holds each chord a little higher up, quietly, to fill the background."
 
 
+# ARPEGGIO: plays the chord's notes one at a time: 16ths for house/trap/dnb/pop,
+# 8ths otherwise. Pattern "up" (low to high, plus the octave) or "updown".
+# Every 4th note is a bit louder to give it a pulse.
 def gen_arp(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> tuple[list[dict], str]:
     notes, prev = [], None
     rate = 0.25 if style in ("house", "trap", "dnb", "pop") else 0.5
@@ -159,6 +201,15 @@ def gen_arp(chords: list[Chord], style: str, rng: random.Random, bpb: int) -> tu
     return notes, f"Arpeggio plays the chord notes one at a time ({'sixteenth' if rate == 0.25 else 'eighth'} notes, pattern: {shape})."
 
 
+# MELODY: a "guided random walk" that sounds intentional.
+# 1. pool = every note of the key's scale between MIDI 60 and 85 (C4 to C#6).
+# 2. Pick a 1-bar RHYTHM MOTIF (from 4 templates) and an alternate one.
+#    In each 4-bar phrase, bars 1 and 3 use the motif, bars 2 and 4 the alternate.
+#    Repeating rhythm is what makes it sound like a phrase, not noise.
+# 3. STRONG beats (1 and 3): must be a note of the chord playing right then.
+# 4. WEAK beats: move to a scale note within 3 semitones (small steps = singable).
+# 5. Last note of every 4-bar phrase: resolve to a chord note near the tonic.
+# Known limit: it repeats rhythm, not pitch, so there's no strong "hook" yet.
 def gen_melody(chords: list[Chord], key: tuple[int, str], style: str, rng: random.Random, bpb: int) -> tuple[list[dict], str]:
     """Motif-based melody: write a 1-bar rhythm motif, repeat it with variation.
     Strong beats land on chord tones, weak beats move stepwise through the key's scale."""
@@ -166,6 +217,7 @@ def gen_melody(chords: list[Chord], key: tuple[int, str], style: str, rng: rando
     scale = scale_pcs(tonic, mode)
     pool = [p for p in range(60, 86) if p % 12 in scale]
     end = max(c.start + c.dur for c in chords)
+    # Each motif = list of (offset in the bar in beats, duration in beats).
     motifs = [
         [(0, 1), (1, 0.5), (1.5, 0.5), (2, 1.5)],
         [(0, 0.5), (0.5, 0.5), (1, 1), (2.5, 0.5), (3, 1)],
@@ -175,6 +227,7 @@ def gen_melody(chords: list[Chord], key: tuple[int, str], style: str, rng: rando
     motif = rng.choice(motifs)
     alt = rng.choice(motifs)
     notes = []
+    # cur = the current melody note; start somewhere around E4-C5 (MIDI 64-72).
     cur = rng.choice([p for p in pool if 64 <= p <= 72])
     bar = 0
     while bar * bpb < end - 1e-6:
@@ -190,6 +243,8 @@ def gen_melody(chords: list[Chord], key: tuple[int, str], style: str, rng: rando
                 cands = [p for p in pool if p % 12 in c.pcs]
             else:
                 cands = [p for p in pool if abs(p - cur) <= 3 and p != cur] or pool
+            # Prefer the closest candidate note, with a bit of randomness (+0..2.5) so it
+            # isn't always the same choice.
             cands.sort(key=lambda p: abs(p - cur) + rng.random() * 2.5)
             cur = cands[0]
             last_in_phrase = phrase_pos == 3 and off == rhythm[-1][0]
@@ -202,6 +257,10 @@ def gen_melody(chords: list[Chord], key: tuple[int, str], style: str, rng: rando
                    "lands on chord notes on strong beats, moves step by step in between, and settles at the end of every 4 bars.")
 
 
+# MAIN FUNCTION: generate every part the user ticked ("roles").
+# The prompt only picks the STYLE here (rhythm of bass/chords); drums reuse
+# drums.generate_drums with the same prompt and seed. Each part becomes a track
+# dict with name, role, GM program and notes, plus its explanation sentence.
 def generate_stems(chords: list[Chord], key: tuple[int, str], bpm: float, roles: list[str], prompt: str = "",
                    instruments: dict | None = None, kit: str | None = None, bpb: int = 4, seed: int = 11) -> dict:
     rng = random.Random(seed)

@@ -1,3 +1,12 @@
+# ==========================================================================
+# chords_audio.py  -  BRIEF PART 3: AUDIO -> CHORDS, KEY, TEMPO
+# ==========================================================================
+# WHAT TO SAY: "First I remove the drums so they don't confuse things. Then,
+# for every beat, I measure how loud each of the 12 note names is. I compare
+# that 'fingerprint' with what each major and minor chord should look like,
+# pick the best, and smooth the result so the chord only changes when the
+# music clearly changes."
+# Library: librosa (the standard Python library for music audio analysis).
 """Audio -> chords.
 
 Pipeline (classic chroma + template + HMM approach, no trained model):
@@ -25,6 +34,9 @@ import numpy as np
 from .theory import NOTE_NAMES, Chord, detect_key
 
 
+# 24 CHORD TEMPLATES: 12 major + 12 minor. Each is 12 numbers with weights on
+# the chord's notes: root 1.0, third 0.8, fifth 0.9 (fifths are strong in real
+# instruments). Normalised to length 1 so we can use cosine similarity.
 def _templates() -> tuple[np.ndarray, list[tuple[int, str]]]:
     labels, rows = [], []
     for q, ivs in (("", [0, 4, 7]), ("m", [0, 3, 7])):
@@ -36,14 +48,25 @@ def _templates() -> tuple[np.ndarray, list[tuple[int, str]]]:
     return np.array(rows), labels
 
 
+# self_prob = 0.85: the chance the chord stays the same from one beat to the next
+# (used for smoothing below).
 def extract_chords(data: bytes, max_seconds: float = 240.0, self_prob: float = 0.85) -> dict:
+    # STEP 1 - LOAD: y = the waveform (array of numbers), sr = 22,050 samples per
+    # second, mono, at most max_seconds long.
     y, sr = librosa.load(io.BytesIO(data), sr=22050, mono=True, duration=max_seconds)
     if len(y) < sr:
         raise ValueError("Audio is shorter than 1 second.")
     duration = len(y) / sr
+    # STEP 2 - HPSS (harmonic/percussive source separation): split the audio into
+    # the pitched part (instruments) and the drum part. Keep only the pitched part.
     y_harm, _ = librosa.effects.hpss(y)
     hop = 512
+    # STEP 3 - CHROMA: for every short frame (hop 512 samples, about 23 ms), 12
+    # numbers = how much energy each note name (C, C#, ... B) has, across octaves.
+    # CQT = a frequency analysis spaced like piano keys.
     chroma = librosa.feature.chroma_cqt(y=y_harm, sr=sr, hop_length=hop, bins_per_octave=36)
+    # STEP 4 - BEATS: find the tempo and the frame where each beat lands
+    # (on the original audio, because drums help beat tracking).
     tempo, beats = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop, units="frames")
     tempo = float(np.atleast_1d(tempo)[0])
     # Beat trackers often lock onto double time (8th notes). Most songs sit in 70-150 BPM,
@@ -52,14 +75,22 @@ def extract_chords(data: bytes, max_seconds: float = 240.0, self_prob: float = 0
     while tempo > 150 and len(beats) >= 8:
         beats = beats[::2]
         tempo /= 2
+    # No clear beat (e.g. a sustained pad): fall back to fixed half-second chunks.
     if len(beats) < 4:  # no clear beat (e.g. a sustained pad) -> fixed half-second frames
         step = max(1, int(0.5 * sr / hop))
         beats = np.arange(0, chroma.shape[1], step)
         tempo = 120.0
     beats = librosa.util.fix_frames(beats, x_min=0, x_max=chroma.shape[1])
+    # Average (median) the chroma between consecutive beats: one 12-number vector
+    # per beat. Chords usually change on beats, so this is the right unit.
     sync = librosa.util.sync(chroma, beats, aggregate=np.median)  # 12 x n_beats
     beat_times = librosa.frames_to_time(beats, sr=sr, hop_length=hop)
 
+    # STEP 5 - MATCH: cosine similarity between every template and every beat
+    # (T @ normalised vectors = 24 x n_beats scores). Add a 25th "no chord" state
+    # with a fixed 0.55 score, or 1.0 where the beat is nearly silent.
+    # Then exp(score x 12) and normalise -> probabilities (a softmax: sharpens
+    # the gap between good and bad matches).
     T, labels = _templates()
     norms = np.linalg.norm(sync, axis=0) + 1e-9
     energy = librosa.util.sync(librosa.feature.rms(y=y_harm, hop_length=hop), beats)[0]
@@ -70,11 +101,18 @@ def extract_chords(data: bytes, max_seconds: float = 240.0, self_prob: float = 0
     probs = np.exp(sims * 12)
     probs /= probs.sum(axis=0, keepdims=True)
 
+    # STEP 6 - SMOOTHING with a Hidden Markov Model + Viterbi algorithm.
+    # trans = transition matrix: 85% stay on the same chord, the rest split evenly
+    # over changing to any other chord. Viterbi finds the best WHOLE sequence, so a
+    # single odd beat (a passing note) doesn't cause a one-beat chord flicker.
+    # Same idea as in speech recognition.
     n_states = probs.shape[0]
     trans = np.full((n_states, n_states), (1 - self_prob) / (n_states - 1))
     np.fill_diagonal(trans, self_prob)
     path = librosa.sequence.viterbi(probs, trans)
 
+    # STEP 7 - MERGE: consecutive beats with the same chord become one segment
+    # [state, first beat, number of beats].
     # merge runs; one sync frame = one beat
     segs = []
     for i, s in enumerate(path):
@@ -85,6 +123,9 @@ def extract_chords(data: bytes, max_seconds: float = 240.0, self_prob: float = 0
 
     chords, timeline = [], []
     first_beat_offset = 0
+    # Turn each segment into a Chord (in beats, for generating parts) and a timeline
+    # entry (in seconds, for the coloured bar in the UI). "N" = no chord.
+    # confidence = the average probability of that chord over its beats.
     for s, b0, nb in segs:
         t0 = float(beat_times[b0]) if b0 < len(beat_times) else duration
         b_end = b0 + nb
@@ -105,6 +146,8 @@ def extract_chords(data: bytes, max_seconds: float = 240.0, self_prob: float = 0
         for c in chords:
             c.start -= off
 
+    # KEY: average chroma over the whole song -> Krumhansl-Schmuckler (theory.detect_key).
+    # "Dominant" chords = the 6 chords that take up the most time, with their share.
     tonic, mode, kconf = detect_key(chroma.mean(axis=1))
     # "dominant" chords = most time spent
     totals: dict[str, float] = {}
@@ -113,6 +156,8 @@ def extract_chords(data: bytes, max_seconds: float = 240.0, self_prob: float = 0
     dominant = sorted(totals.items(), key=lambda kv: -kv[1])[:6]
     total_beats = sum(totals.values()) or 1
 
+    # Plain-English explanation for the UI, including the honest limitation:
+    # only major and minor triads are detected (Cmaj7 shows as C).
     explain = [
         f"Listened to **{duration:.1f} s** of audio and found a steady beat at about **{tempo:.0f} BPM** ({len(beats)} beats).",
         "Separated the drums from the instruments first, so drum hits don't confuse the chord detection.",
