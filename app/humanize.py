@@ -1,10 +1,10 @@
 # ==========================================================================
 # humanize.py  -  BRIEF PART 4: MAKE PROGRAMMED MIDI FEEL PLAYED
 # ==========================================================================
-# WHAT TO SAY: "Computer MIDI sounds robotic because every note is exactly on
+# Computer MIDI sounds robotic because every note is exactly on
 # the grid at the same loudness. Humanise adds small, controlled imperfections
 # the way a real player would: timing, loudness, swing, feel, accents, strum.
-# It's drum-aware: the kick stays tight and hi-hats get looser."
+# It's drum-aware: the kick stays tight and hi-hats get looser.
 """Humanise MIDI: make quantised, robotic MIDI feel played by a person.
 
 What it does (each is a slider in the UI):

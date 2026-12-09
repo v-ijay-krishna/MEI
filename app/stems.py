@@ -1,10 +1,10 @@
 # ==========================================================================
 # stems.py  -  BRIEF PART 2: PROJECT DATA -> MIDI STEMS
 # ==========================================================================
-# WHAT TO SAY: "Given a chord timeline, key, tempo and style, each function
+# Given a chord timeline, key, tempo and style, each function
 # here writes one instrument part: bass, chords, pad, arpeggio, melody (and
 # drums via drums.py). Each part comes out as its own track = a 'stem', so a
-# producer can drag each one into a DAW separately."
+# producer can drag each one into a DAW separately.
 #
 # Every generator has the same shape:
 #    gen_x(chords, style, rng, beats_per_bar) -> (list of notes, one-sentence explanation)

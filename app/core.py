@@ -1,10 +1,10 @@
 # ==========================================================================
 # core.py  -  EVERY FEATURE OF THE APP, AS PLAIN PYTHON FUNCTIONS
 # ==========================================================================
-# WHAT TO SAY: "This is the heart of the backend. One function per feature.
+# This is the heart of the backend. One function per feature.
 # It has no web code at all, so the tests call these functions directly, and
 # the same functions could run in a command-line tool, a worker queue, or a
-# notebook. main.py is just a thin HTTP wrapper around this file."
+# notebook. main.py is just a thin HTTP wrapper around this file.
 #
 # Each function: takes plain data (dicts/lists/bytes) -> calls the music
 # modules (theory, drums, stems, midi_io, humanize, chords_audio) -> returns

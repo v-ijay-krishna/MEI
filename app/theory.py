@@ -1,9 +1,9 @@
 # ==========================================================================
 # theory.py  -  MUSIC THEORY TOOLBOX
 # ==========================================================================
-# WHAT TO SAY: "Everything the app knows about harmony lives here: reading
+# Everything the app knows about harmony lives here: reading
 # chord symbols, naming a chord from notes, finding the key, and choosing
-# smooth voicings. It's pure Python + numpy, no audio, no web."
+# smooth voicings. It's pure Python + numpy, no audio, no web.
 #
 # Two ideas used everywhere in this file:
 #  1. PITCH CLASS = a note name ignoring the octave, as a number 0-11:
@@ -192,8 +192,6 @@ def parse_progression(text: str, beats_per_bar: int = 4) -> list[Chord]:
 #   missing = chord notes you did NOT play             -> penalty x0.9
 #   -0.05 per chord note  -> prefer the simpler name (C, not C6 or Cadd9)
 #   +0.35 if the lowest note is this root (bass note is usually the root)
-# WHAT TO SAY: "It's a scoring function: reward notes that fit, punish notes
-# that don't, punish missing ones, and prefer simple names."
 def name_chord_from_pcs(weights: np.ndarray, lowest_pc: int | None = None) -> tuple[int, str, float]:
     """Best (root, quality, score) for a 12-dim pitch-class weight vector.
     Score = template match minus a penalty for template notes that are missing and

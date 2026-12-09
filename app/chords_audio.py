@@ -1,11 +1,11 @@
 # ==========================================================================
 # chords_audio.py  -  BRIEF PART 3: AUDIO -> CHORDS, KEY, TEMPO
 # ==========================================================================
-# WHAT TO SAY: "First I remove the drums so they don't confuse things. Then,
-# for every beat, I measure how loud each of the 12 note names is. I compare
-# that 'fingerprint' with what each major and minor chord should look like,
-# pick the best, and smooth the result so the chord only changes when the
-# music clearly changes."
+# How it works: the drums are removed first so they don't confuse the
+# analysis. Then, for every beat, the loudness of each of the 12 note names
+# is measured and compared with the shape of each major and minor chord.
+# The best match wins, and the result is smoothed so the chord only changes
+# when the music clearly changes.
 # Library: librosa (the standard Python library for music audio analysis).
 """Audio -> chords.
 
