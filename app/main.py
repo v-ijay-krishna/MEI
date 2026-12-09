@@ -1,9 +1,9 @@
 # ==========================================================================
 # main.py  -  THE WEB LAYER (the "front door" of the backend)
 # ==========================================================================
-# WHAT TO SAY: "This file is deliberately thin. It only turns HTTP requests
+# This file is deliberately thin. It only turns HTTP requests
 # from the browser into normal Python function calls in core.py, and turns
-# the results back into HTTP responses. No music logic lives here."
+# the results back into HTTP responses. No music logic lives here.
 #
 # How a request flows:
 #   browser fetch()  ->  Uvicorn (web server)  ->  a route below  ->  core.py

@@ -1,9 +1,9 @@
 # ==========================================================================
 # midi_io.py  -  MIDI FILES IN AND OUT
 # ==========================================================================
-# WHAT TO SAY: "MIDI isn't sound, it's a list of note instructions. This file
+# MIDI isn't sound, it's a list of note instructions. This file
 # converts between .mid files and our simple internal track format, and works
-# out chords and track roles from raw notes."
+# out chords and track roles from raw notes.
 #
 # pretty_midi (a library) reads/writes .mid files and gives times in SECONDS.
 # We convert to BEATS: beats = seconds / seconds_per_beat, where

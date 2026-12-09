@@ -1,11 +1,11 @@
 # ==========================================================================
 # drums.py  -  BRIEF PART 1: CHORDS + TEXT PROMPT -> DRUM MIDI
 # ==========================================================================
-# WHAT TO SAY: "Three jobs. (1) Understand the prompt with keyword matching:
+# Three jobs. (1) Understand the prompt with keyword matching:
 # style, energy, tempo, options. (2) Pick that style's one-bar groove from a
 # table. (3) Bend the groove to the chords: crash at each new cycle, fill
 # before the loop, kick where a chord changes off the beat, more notes when
-# energy is high, swing, and small random variation per bar."
+# energy is high, swing, and small random variation per bar.
 #
 # No AI model here: it's rules, on purpose, so every choice can be explained
 # (the 'explain' list) and tested. A trained model could later replace
