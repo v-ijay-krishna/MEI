@@ -1,3 +1,14 @@
+# ==========================================================================
+# core.py  -  EVERY FEATURE OF THE APP, AS PLAIN PYTHON FUNCTIONS
+# ==========================================================================
+# WHAT TO SAY: "This is the heart of the backend. One function per feature.
+# It has no web code at all, so the tests call these functions directly, and
+# the same functions could run in a command-line tool, a worker queue, or a
+# notebook. main.py is just a thin HTTP wrapper around this file."
+#
+# Each function: takes plain data (dicts/lists/bytes) -> calls the music
+# modules (theory, drums, stems, midi_io, humanize, chords_audio) -> returns
+# a dict that becomes JSON for the browser.
 """Everything the app can do, as plain Python functions (no web framework).
 
 main.py exposes these over HTTP with FastAPI. Keeping them framework-free makes them
@@ -12,6 +23,7 @@ import zipfile
 
 import numpy as np
 
+# Our own music modules (the "." means "from this same app/ package").
 from . import theory
 from .drums import KITS, STYLES, generate_drums
 from .humanize import humanize_track
@@ -19,14 +31,22 @@ from .midi_io import chord_track, chords_from_tracks, read_midi, write_midi
 from .stems import INSTRUMENT_CHOICES, generate_stems
 from .theory import Chord
 
+# Clickable example prompts shown under the prompt box in the UI.
 EXAMPLE_PROMPTS = ["lofi hip hop, chill, laid back", "energetic rock with big fills", "house groove 124 bpm",
                    "dark trap, hard, half-time", "jazz swing with brushes", "funky and busy", "slow piano ballad, soft"]
 
 
+# A custom exception for "your input is wrong" (empty file, no chords, bad MIDI).
+# main.run() turns it into HTTP 400 with this exact message for the user.
+# Real bugs are NOT UserError, so they still show up as crashes we can fix.
 class UserError(Exception):
     """A problem with the user's input. The message is shown to them as-is."""
 
 
+# JSON can only hold plain numbers, strings, lists and dicts. numpy uses its own
+# number types (np.int64, np.float32...), which FastAPI can't turn into JSON.
+# clean() walks through any nested dict/list and converts numpy values into
+# normal Python int/float/list. Every function below returns clean(result).
 def clean(o):
     """Convert numpy scalars/arrays to plain Python so the result is JSON-friendly."""
     if isinstance(o, dict):
@@ -42,10 +62,14 @@ def clean(o):
     return o
 
 
+# The browser sends chords as JSON dicts; this converts them to Chord objects.
 def _chords(raw: list[dict]) -> list[Chord]:
     return [Chord.from_dict(c) for c in raw or []]
 
 
+# Builds the standard "chords answer" sent to the browser: the chord list,
+# the detected key (e.g. "A minor"), how sure we are, the 7 chords of that key,
+# and the length in bars (total beats / beats per bar).
 def chords_out(chords: list[Chord], bpb: int) -> dict:
     tonic, mode, conf = theory.key_from_chords(chords) if chords else (0, "major", 0)
     return {"chords": [c.to_dict() for c in chords], "key": theory.key_name(tonic, mode), "key_tuple": [tonic, mode],
@@ -53,6 +77,9 @@ def chords_out(chords: list[Chord], bpb: int) -> dict:
             "bars": round(sum(c.dur for c in chords) / bpb, 2) if chords else 0}
 
 
+# If the project file gives a key like "A minor" or "F#m", read it with a regex.
+#   group(1) = the note (A, F#, Bb...), group(2) = optional mode word.
+# If no key was given (or it can't be read), detect it from the chords instead.
 def parse_key(text: str | None, chords: list[Chord]) -> tuple[int, str]:
     if text:
         m = re.match(r"^\s*([A-Ga-g][#b]?)\s*(m|min|minor|maj|major)?\s*$", text)
@@ -64,6 +91,8 @@ def parse_key(text: str | None, chords: list[Chord]) -> tuple[int, str]:
 
 
 # ---------- info ----------
+# For GET /api/meta: tells the UI what the backend supports (11 styles, 7 kits,
+# instruments per part, chord types). The UI builds its menus from this.
 def meta(max_audio_seconds: float) -> dict:
     return {
         "styles": [{"id": k, "label": v["label"], "bpm": v["bpm"], "desc": v["desc"]} for k, v in STYLES.items()],
@@ -75,12 +104,16 @@ def meta(max_audio_seconds: float) -> dict:
     }
 
 
+# For the quick-pick buttons: the 7 chords that naturally belong to a key.
 def diatonic(key: str = "C", mode: str = "major") -> dict:
     t = theory.note_to_pc(key)
     return {"key": theory.key_name(t, mode), "chords": theory.diatonic_chords(t, mode)}
 
 
 # ---------- chords ----------
+# TYPED CHORDS: "C G Am F" -> Chord objects (theory.parse_progression)
+# -> key detection -> plus a playable chord track with smooth voicings.
+# A ValueError from the parser (e.g. "Unknown chord") becomes a UserError.
 def parse_chords(text: str, beats_per_bar: int = 4) -> dict:
     try:
         chords = theory.parse_progression(text, beats_per_bar)
@@ -91,6 +124,11 @@ def parse_chords(text: str, beats_per_bar: int = 4) -> dict:
     return clean(out)
 
 
+# PIANO / MIDI KEYBOARD: name the chord for the keys being held.
+# Step 1: build a 12-number "pitch class" vector: w[0] = how many Cs, w[1] = C#s ...
+#         (p % 12 throws away the octave: 60, 72 and 48 are all C = 0).
+# Step 2: theory.name_chord_from_pcs scores every possible chord against it.
+# Step 3: if the lowest note isn't the root, it's a slash chord (e.g. C/E).
 def name_chord(pitches: list[int]) -> dict:
     if not pitches:
         return {"name": ""}
@@ -102,6 +140,10 @@ def name_chord(pitches: list[int]) -> dict:
     return clean({"name": c.name, "root": r, "quality": q, "bass": c.bass})
 
 
+# UPLOADED CHORD MIDI: read the file -> tracks, tempo, time signature
+# -> work out the chord progression from the notes -> key.
+# "explain" is the list of plain-English sentences shown in the UI's 💡 box
+# (** ** marks bold text there).
 def chords_from_midi(data: bytes) -> dict:
     try:
         tracks, bpm, bpb = read_midi(data)
@@ -119,6 +161,9 @@ def chords_from_midi(data: bytes) -> dict:
 
 
 # ---------- drums ----------
+# BRIEF PART 1: chords + text prompt -> drum track.
+# All the real work is in drums.generate_drums(). Defaults: 4/4, seed 7.
+# The seed makes randomness repeatable: same input + same seed = same drums.
 def drums(req: dict) -> dict:
     chords = _chords(req.get("chords"))
     if not chords:
@@ -129,6 +174,12 @@ def drums(req: dict) -> dict:
 
 
 # ---------- project -> stems ----------
+# BRIEF PART 2 (JSON input). A project JSON can have "sections" like
+# intro/verse/chorus, each with a chord string and a repeat count.
+# We lay every section end to end on ONE timeline (variable t, in beats),
+# shifting each chord's start by t, and remember where each section starts/ends.
+# Example: intro 2 bars + verse 4 bars x2 + chorus 4 bars x2 = 18 bars.
+# Or the JSON can just have "chords": "C G Am F".
 def project_from_json(obj: dict) -> dict:
     bpb = int(str(obj.get("time_signature", "4/4")).split("/")[0])
     chords: list[Chord] = []
@@ -155,6 +206,12 @@ def project_from_json(obj: dict) -> dict:
             "chords": chords, "key": key, "sections": sections, "tracks": [], "prompt": obj.get("style", "")}
 
 
+# Load a project from an uploaded file, either:
+#   .json -> project_from_json above
+#   .mid  -> read every track, guess each track's role, recover the chords.
+# Then compare which roles exist with drums/bass/chords/melody and list the
+# MISSING ones as "suggested_roles", so the UI pre-ticks exactly what the
+# song is missing. That's the "it notices what your song needs" feature.
 def project_load(data: bytes, filename: str) -> dict:
     name = (filename or "").lower()
     explain = []
@@ -195,6 +252,9 @@ def project_load(data: bytes, filename: str) -> dict:
                   "prompt": proj["prompt"], "explain": explain})
 
 
+# BRIEF PART 2 (generation): chords + key + tempo + the parts you ticked
+# -> stems.generate_stems() writes each part as its own track.
+# If the browser didn't send a key, detect it from the chords.
 def stems(req: dict) -> dict:
     chords = _chords(req.get("chords"))
     if not chords:
@@ -210,6 +270,8 @@ def stems(req: dict) -> dict:
 
 
 # ---------- audio -> chords ----------
+# Shared final step for audio results: turn the detected chords into a playable
+# chord track and add the 7 chords of the detected key.
 def finish_audio(res: dict) -> dict:
     chords = _chords(res["chords"])
     res["track"] = chord_track(chords, "Detected chords") if chords else None
@@ -217,6 +279,10 @@ def finish_audio(res: dict) -> dict:
     return clean(res)
 
 
+# BRIEF PART 3: audio file -> chords. librosa is imported here (inside the
+# function, "lazy import") because importing it takes a few seconds; this way
+# the app starts fast and only pays that cost when someone uploads audio.
+# Decode failures become a friendly message (MP3 needs ffmpeg installed).
 def audio_chords_from_file(data: bytes, max_seconds: float) -> dict:
     """Server version: decodes the file and uses librosa."""
     from .chords_audio import extract_chords  # lazy: librosa import is slow
@@ -230,6 +296,10 @@ def audio_chords_from_file(data: bytes, max_seconds: float) -> dict:
 
 
 # ---------- humanize ----------
+# BRIEF PART 4: humanise each track with the slider values from the UI.
+# Defaults: 12 ms timing, 10 velocity, no swing, accents 0.5, strum 8 ms.
+# The explanations from all tracks are merged, skipping near-duplicates
+# (same text before the ":"), so the 💡 box doesn't repeat itself.
 def humanize(req: dict) -> dict:
     out, explain = [], []
     for t in req.get("tracks", []):
@@ -244,20 +314,28 @@ def humanize(req: dict) -> dict:
 
 
 # ---------- export ----------
+# Transpose = move every note up/down by N semitones. Drum tracks are skipped,
+# because a drum "note number" chooses the instrument (36 kick, 38 snare):
+# transposing it would turn kicks into other drums.
 def _transposed(tracks: list[dict], semis: int) -> list[dict]:
     if not semis:
         return tracks
     return [t if t.get("is_drum") else {**t, "notes": [{**n, "p": n["p"] + semis} for n in t["notes"]]} for t in tracks]
 
 
+# Keep only letters, digits, _ and - in filenames, max 60 characters.
 def safe_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_")[:60] or "track"
 
 
+# EXPORT: all tracks -> one .mid file (bytes), via midi_io.write_midi.
 def export_midi(req: dict) -> bytes:
     return write_midi(_transposed(req["tracks"], int(req.get("transpose", 0))), float(req["bpm"]), int(req.get("beats_per_bar", 4)))
 
 
+# EXPORT: a zip built in memory (io.BytesIO = a "file" that lives in RAM):
+#   <name>_full.mid            all parts together
+#   stems/01_Drums....mid      one file per part, numbered in order
 def export_zip(req: dict) -> bytes:
     tracks = _transposed(req["tracks"], int(req.get("transpose", 0)))
     bpm, bpb, fname = float(req["bpm"]), int(req.get("beats_per_bar", 4)), safe_name(req.get("filename", "mei"))
